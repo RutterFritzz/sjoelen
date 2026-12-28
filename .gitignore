@@ -1,0 +1,4 @@
+node_modules
+dist
+*.local
+sjoelen-backup-*.json

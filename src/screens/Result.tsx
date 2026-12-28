@@ -1,0 +1,50 @@
+import { useState } from 'react';
+import { Navigate, useParams } from 'react-router';
+import { PlayAgain } from '../components/PlayAgain';
+import { Scoreboard } from '../components/Scoreboard';
+import { Screen } from '../components/Screen';
+import ui from '../components/ui.module.css';
+import { nextTurn, type SortBy } from '../domain/game';
+import { MAX_ROUNDS } from '../domain/types';
+import { resultTitle } from '../format';
+import { useAppState } from '../state/AppState';
+
+/** First the check step of the unfinished game; after confirming, the final result. */
+export function Result() {
+  const { data, apply } = useAppState();
+  const { gameId } = useParams();
+  const [sortBy, setSortBy] = useState<SortBy>('average');
+
+  const finished = data.games.find((game) => game.id === gameId);
+  if (finished) {
+    return (
+      <Screen key="finished" title={resultTitle(data, finished)} back={{ to: '/', label: 'Start' }}>
+        <Scoreboard data={data} game={finished} sortBy={sortBy} onSort={setSortBy} complete />
+        <PlayAgain game={finished} />
+      </Screen>
+    );
+  }
+
+  const game = data.currentGame;
+  if (game?.id !== gameId || !game) return <Navigate to="/" replace />;
+  if (nextTurn(game)) return <Navigate to="/game" replace />;
+
+  return (
+    <Screen key="check" title="Klopt de uitslag?" back={{ to: '/', label: 'Start' }}>
+      <p>Tik op een speler en daarna op een ronde om die te verbeteren. Na het afronden kan dat niet meer.</p>
+      <Scoreboard data={data} game={game} sortBy={sortBy} onSort={setSortBy} complete editable />
+      <button
+        type="button"
+        className={ui.primary}
+        onClick={() => apply({ type: 'finishGame', now: new Date().toISOString() })}
+      >
+        Klopt, spel afronden
+      </button>
+      {game.roundCount < MAX_ROUNDS && (
+        <button type="button" className={ui.secondary} onClick={() => apply({ type: 'addRound' })}>
+          Extra ronde spelen
+        </button>
+      )}
+    </Screen>
+  );
+}

@@ -1,7 +1,7 @@
 import { nextTurn } from '../domain/game';
 import { checkName, cleanName } from '../domain/players';
 import { isValidCounts } from '../domain/scoring';
-import { MAX_ROUNDS, type AppData, type GateCounts } from '../domain/types';
+import { MAX_ROUNDS, type AppData, type GateCounts, type SortBy } from '../domain/types';
 
 export type Action =
   | { type: 'addPlayer'; id: string; name: string }
@@ -9,6 +9,7 @@ export type Action =
   | { type: 'removePlayer'; id: string }
   | { type: 'startGame'; id: string; now: string; playerIds: string[]; roundCount: number }
   | { type: 'saveTurn'; playerId: string; round: number; counts: GateCounts }
+  | { type: 'setWinBy'; winBy: SortBy }
   | { type: 'addRound' }
   | { type: 'finishGame'; now: string }
   | { type: 'abandonGame' }
@@ -43,7 +44,15 @@ export function reducer(data: AppData, action: Action): AppData {
       if (data.currentGame || !validPlayers || !validRounds) return data;
       return {
         ...data,
-        currentGame: { id, startedAt: now, finishedAt: null, playerIds, roundCount, turns: [] },
+        currentGame: {
+          id,
+          startedAt: now,
+          finishedAt: null,
+          playerIds,
+          roundCount,
+          winBy: 'average',
+          turns: [],
+        },
       };
     }
     case 'saveTurn': {
@@ -54,6 +63,9 @@ export function reducer(data: AppData, action: Action): AppData {
       const others = game.turns.filter((turn) => turn.playerId !== playerId || turn.round !== round);
       return { ...data, currentGame: { ...game, turns: [...others, { playerId, round, counts }] } };
     }
+    case 'setWinBy':
+      if (!data.currentGame) return data;
+      return { ...data, currentGame: { ...data.currentGame, winBy: action.winBy } };
     case 'addRound': {
       const game = data.currentGame;
       if (!game || nextTurn(game) || game.roundCount >= MAX_ROUNDS) return data;

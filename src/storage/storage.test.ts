@@ -14,14 +14,14 @@ const data: AppData = {
   ],
   games: [
     {
-      id: 'g', startedAt: at, finishedAt: at, playerIds: ['a', 'b'], roundCount: 1,
+      id: 'g', startedAt: at, finishedAt: at, playerIds: ['a', 'b'], roundCount: 1, winBy: 'best',
       turns: [
         { playerId: 'a', round: 1, counts: [1, 2, 3, 4] },
         { playerId: 'b', round: 1, counts: [0, 0, 0, 0] },
       ],
     },
   ],
-  currentGame: { id: 'h', startedAt: at, finishedAt: null, playerIds: ['a'], roundCount: 2, turns: [] },
+  currentGame: { id: 'h', startedAt: at, finishedAt: null, playerIds: ['a'], roundCount: 2, winBy: 'average', turns: [] },
 };
 
 afterEach(() => {
@@ -32,6 +32,13 @@ afterEach(() => {
 describe('parseAppData', () => {
   it('reads back exactly what was exported', () => {
     expect(parseAppData(JSON.stringify(data, null, 2))).toEqual({ ok: true, data });
+  });
+
+  it('reads games saved before the sorting decided the winner', () => {
+    const old = structuredClone(data) as any;
+    delete old.games[0].winBy;
+    const result = parseAppData(JSON.stringify(old));
+    expect(result.ok && result.data.games[0]!.winBy).toBe('average');
   });
 
   it('recognises a newer version', () => {
@@ -53,6 +60,7 @@ describe('parseAppData', () => {
     ['unfinished game in history', (d) => (d.games[0].finishedAt = null)],
     ['invalid date', (d) => (d.games[0].startedAt = 'yesterday')],
     ['duplicate game id', (d) => (d.currentGame.id = 'g')],
+    ['unknown sorting', (d) => (d.games[0].winBy = 'total')],
     ['too many rounds', (d) => (d.currentGame.roundCount = 11)],
   ];
   it.each(broken)('refuses a file with %s', (_name, breakIt) => {

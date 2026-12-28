@@ -5,14 +5,13 @@ import { Scoreboard } from '../components/Scoreboard';
 import { Screen } from '../components/Screen';
 import { TurnEditor } from '../components/TurnEditor';
 import ui from '../components/ui.module.css';
-import { nextTurn, type SortBy } from '../domain/game';
+import { nextTurn } from '../domain/game';
 import { playerName } from '../domain/players';
 import { useAppState } from '../state/AppState';
 
 export function ScoreEntry() {
   const { data, apply } = useAppState();
   const [abandoning, setAbandoning] = useState(false);
-  const [sortBy, setSortBy] = useState<SortBy>('average');
   const game = data.currentGame;
   if (!game) return <Navigate to="/" replace />;
 
@@ -39,8 +38,8 @@ export function ScoreEntry() {
         <Scoreboard
           data={data}
           game={game}
-          sortBy={sortBy}
-          onSort={setSortBy}
+          sortBy={game.winBy}
+          onSort={(winBy) => apply({ type: 'setWinBy', winBy })}
           editable
           activePlayerId={turn.playerId}
         />

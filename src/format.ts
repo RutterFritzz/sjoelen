@@ -1,6 +1,6 @@
 import { winnerIds } from './domain/game';
 import { playerName } from './domain/players';
-import type { AppData, Game } from './domain/types';
+import type { AppData, Game, SortBy } from './domain/types';
 
 const dateFormat = new Intl.DateTimeFormat('nl-NL', {
   weekday: 'short',
@@ -22,8 +22,8 @@ export function joinNames(names: string[]): string {
   return names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} en ${names.at(-1)}`;
 }
 
-export function resultTitle(data: AppData, game: Game): string {
-  const winners = winnerIds(game).map((id) => playerName(data, id));
+export function resultTitle(data: AppData, game: Game, sortBy: SortBy = game.winBy): string {
+  const winners = winnerIds(game, sortBy).map((id) => playerName(data, id));
   if (winners.length === 0) return 'Oefenspel klaar';
   return winners.length === 1 ? `${winners[0]} wint!` : `${joinNames(winners)} winnen samen!`;
 }

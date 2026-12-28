@@ -4,8 +4,8 @@ import { PlayAgain } from '../components/PlayAgain';
 import { Scoreboard } from '../components/Scoreboard';
 import { Screen } from '../components/Screen';
 import ui from '../components/ui.module.css';
-import { nextTurn, type SortBy } from '../domain/game';
-import { MAX_ROUNDS } from '../domain/types';
+import { nextTurn } from '../domain/game';
+import { MAX_ROUNDS, type SortBy } from '../domain/types';
 import { resultTitle } from '../format';
 import { useAppState } from '../state/AppState';
 
@@ -13,13 +13,15 @@ import { useAppState } from '../state/AppState';
 export function Result() {
   const { data, apply } = useAppState();
   const { gameId } = useParams();
-  const [sortBy, setSortBy] = useState<SortBy>('average');
+  // Only changes what is shown; the stored winner of a finished game stays the same.
+  const [viewSort, setViewSort] = useState<SortBy | null>(null);
 
   const finished = data.games.find((game) => game.id === gameId);
   if (finished) {
+    const sortBy = viewSort ?? finished.winBy;
     return (
-      <Screen key="finished" title={resultTitle(data, finished)} back={{ to: '/', label: 'Start' }}>
-        <Scoreboard data={data} game={finished} sortBy={sortBy} onSort={setSortBy} complete />
+      <Screen key="finished" title={resultTitle(data, finished, sortBy)} back={{ to: '/', label: 'Start' }}>
+        <Scoreboard data={data} game={finished} sortBy={sortBy} onSort={setViewSort} complete />
         <PlayAgain game={finished} />
       </Screen>
     );
@@ -31,8 +33,16 @@ export function Result() {
 
   return (
     <Screen key="check" title="Klopt de uitslag?" back={{ to: '/', label: 'Start' }}>
+      {game.playerIds.length > 1 && <p>Wie bovenaan staat, wint. Met de sortering kies je waarop.</p>}
       <p>Tik op een speler en daarna op een ronde om die te verbeteren. Na het afronden kan dat niet meer.</p>
-      <Scoreboard data={data} game={game} sortBy={sortBy} onSort={setSortBy} complete editable />
+      <Scoreboard
+        data={data}
+        game={game}
+        sortBy={game.winBy}
+        onSort={(winBy) => apply({ type: 'setWinBy', winBy })}
+        complete
+        editable
+      />
       <button
         type="button"
         className={ui.primary}

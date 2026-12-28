@@ -1,7 +1,7 @@
 import { Link } from 'react-router';
 import { Screen } from '../components/Screen';
 import ui from '../components/ui.module.css';
-import { rankPlayers } from '../domain/game';
+import { sortStandings } from '../domain/game';
 import { playerName } from '../domain/players';
 import { formatAverage, formatDate, resultTitle } from '../format';
 import { useAppState } from '../state/AppState';
@@ -22,9 +22,9 @@ export function History() {
               <span className={ui.muted}>{formatDate(game.finishedAt!)}</span>
               <strong>{resultTitle(data, game)}</strong>
               <span>
-                Gemiddeld:{' '}
-                {rankPlayers(game)
-                  .map(({ playerId, average }) => `${playerName(data, playerId)} ${formatAverage(average!)}`)
+                {game.winBy === 'average' ? 'Gemiddeld' : 'Beste ronde'}:{' '}
+                {sortStandings(game, game.winBy)
+                  .map(({ playerId, average, best }) => `${playerName(data, playerId)} ${game.winBy === 'average' ? formatAverage(average!) : best}`)
                   .join(', ')}
               </span>
             </Link>

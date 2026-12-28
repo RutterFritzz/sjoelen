@@ -91,6 +91,29 @@ it('sorts by average first and keeps the chosen sorting for the next turn', asyn
   expect(button('Sorteren op: gemiddelde')).toBeInTheDocument();
 });
 
+it('changes the winner with the sorting and keeps the confirmed one', async () => {
+  open();
+  await startGame(['Anna', 'Bert'], 2);
+  await enterTurn([2, 2, 2, 2]); // Anna 40, then 0: average 20
+  await enterTurn([1, 1, 1, 5]); // Bert 24 twice: average 24
+  await enterTurn([0, 0, 0, 0]);
+  await enterTurn([1, 1, 1, 5]);
+  const winner = () => screen.getByText('Winnaar').closest('details')!.textContent;
+  expect(winner()).toContain('Bert');
+  await user.click(button('Sorteren op: gemiddelde'));
+  expect(winner()).toContain('Anna');
+  await user.click(button('Klopt, spel afronden'));
+  expect(title()).toBe('Anna wint!');
+
+  await user.click(button('Sorteren op: beste ronde'));
+  expect(title()).toBe('Bert wint!');
+  expect(stored().games[0].winBy).toBe('best');
+  cleanup();
+  open('/history');
+  expect(screen.getByText('Anna wint!')).toBeInTheDocument();
+  expect(screen.getByText('Beste ronde: Anna 40, Bert 24')).toBeInTheDocument();
+});
+
 it('plays an extra round after the last one', async () => {
   open();
   await startGame(['Anna', 'Bert']);

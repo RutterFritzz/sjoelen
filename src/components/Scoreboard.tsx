@@ -1,8 +1,8 @@
 import { Link } from 'react-router';
-import { findTurn, sortStandings, winnerIds, type SortBy } from '../domain/game';
+import { findTurn, sortStandings, winnerIds } from '../domain/game';
 import { playerName } from '../domain/players';
 import { GATE_VALUES, scoreTurn } from '../domain/scoring';
-import type { AppData, Game, Turn } from '../domain/types';
+import type { AppData, Game, SortBy, Turn } from '../domain/types';
 import { formatAverage } from '../format';
 import styles from './Scoreboard.module.css';
 import ui from './ui.module.css';
@@ -12,7 +12,7 @@ interface Props {
   game: Game;
   sortBy: SortBy;
   onSort: (sortBy: SortBy) => void;
-  /** All rounds are in: mark the winners, and number the players when sorted by average. */
+  /** All rounds are in: number the players and mark the winners of this sorting. */
   complete?: boolean;
   /** Turns become links to correct them. */
   editable?: boolean;
@@ -20,9 +20,9 @@ interface Props {
 }
 
 export function Scoreboard({ data, game, sortBy, onSort, complete, editable, activePlayerId }: Props) {
-  const winners = complete ? winnerIds(game) : [];
+  const winners = complete ? winnerIds(game, sortBy) : [];
   const severalPlayers = game.playerIds.length > 1;
-  const showRank = complete && severalPlayers && sortBy === 'average';
+  const showRank = complete && severalPlayers;
 
   return (
     <>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { nextTurn, rankPlayers, sortStandings, winnerIds } from './game';
+import { nextTurn, sortStandings, winnerIds } from './game';
 import { isValidCounts, scoreTurn } from './scoring';
 import { playerStats } from './stats';
 import type { Game, GateCounts } from './types';
@@ -13,6 +13,7 @@ function game(turns: Record<string, GateCounts[]>, id = 'g'): Game {
     finishedAt: '2026-12-28T13:00:00.000Z',
     playerIds,
     roundCount: turns[playerIds[0]!]!.length,
+    winBy: 'average',
     turns: playerIds.flatMap((playerId) =>
       turns[playerId]!.map((counts, index) => ({ playerId, round: index + 1, counts })),
     ),
@@ -49,12 +50,12 @@ describe('games', () => {
     expect(nextTurn(playing)).toBeNull();
   });
 
-  it('ranks by total and shares ranks and wins on equal totals', () => {
+  it('shares ranks and wins when players are equal', () => {
     const tied = game({ a: [[1, 0, 0, 0]], b: [[1, 1, 1, 1]], c: [[2, 0, 4, 0]] });
-    expect(rankPlayers(tied)).toEqual([
-      { playerId: 'b', total: 20, average: 20, best: 20, rank: 1 },
-      { playerId: 'c', total: 20, average: 20, best: 20, rank: 1 },
-      { playerId: 'a', total: 2, average: 2, best: 2, rank: 3 },
+    expect(sortStandings(tied, 'average')).toEqual([
+      { playerId: 'b', average: 20, best: 20, rank: 1 },
+      { playerId: 'c', average: 20, best: 20, rank: 1 },
+      { playerId: 'a', average: 2, best: 2, rank: 3 },
     ]);
     expect(winnerIds(tied)).toEqual(['b', 'c']);
   });
@@ -70,6 +71,21 @@ describe('games', () => {
     const ids = (by: 'average' | 'best') => sortStandings(playing, by).map((s) => s.playerId);
     expect(ids('average')).toEqual(['b', 'c', 'a', 'd']); // 15, 12.5, 12, none
     expect(ids('best')).toEqual(['c', 'a', 'b', 'd']); // 20 (average 12.5), 20 (12), 15, none
+  });
+
+  it('lets the chosen sorting decide the winner', () => {
+    const split = game({ a: [[2, 2, 2, 2], [0, 0, 0, 0]], b: [[1, 1, 1, 5], [1, 1, 1, 5]] });
+    expect(winnerIds(split)).toEqual(['b']); // average 24 against 20
+    expect(winnerIds(split, 'best')).toEqual(['a']); // best round 40 against 24
+    const byBest: Game = { ...split, winBy: 'best' };
+    expect(winnerIds(byBest)).toEqual(['a']);
+    expect(playerStats([byBest], 'a').wins).toBe(1);
+    expect(playerStats([byBest], 'b').wins).toBe(0);
+  });
+
+  it('gives equal best rounds to the higher average', () => {
+    const equal = game({ a: [[1, 1, 1, 1], [0, 0, 0, 0]], b: [[1, 1, 1, 1], [0, 0, 0, 1]] });
+    expect(winnerIds(equal, 'best')).toEqual(['b']);
   });
 
   it('has no winner in a practice game', () => {

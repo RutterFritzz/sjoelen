@@ -68,7 +68,8 @@ Rules:
 - There is one unfinished game at a time. Home offers to continue it, and a new game can't start until it is finished or abandoned.
 - Abandoning asks for confirmation and deletes the game. It does not count in history or statistics.
 - Any saved turn can be corrected until the game is finished. After that, the only option is to delete the whole game, with confirmation.
-- The highest total wins. Equal highest totals share the win.
+- The player at the top of the score list wins, so the sorting decides whether the highest average or the best round wins. Players who are fully equal share the win.
+- The sorting chosen when the game is confirmed is stored with it, and sets the winner in history and statistics.
 - A game with one player is allowed as practice. It has no winner.†
 
 ### Score list
@@ -78,11 +79,11 @@ Used during a game, in the result and in history.
 - Each player shows only their average per round (one decimal) and best round. The total is not shown.
 - Tapping a player opens a drop-down with the score and counts of each round.
 - With two or more players, a button switches the order between average (default) and best round. Equal best rounds are ordered by average, and players without a turn come last.
-- The button is also there in the result and history. Sorted by average, these show the ranking numbers. The winners stay marked either way.
+- The button is also there in the result and history. Once a game is finished, it only changes the winner shown on that screen, not the stored one.
 
 ### History and statistics
 
-- History lists finished games, newest first, with date, players, averages and winner. Opening one shows every turn.
+- History lists finished games, newest first, with date, winner, and each player's average or best round, whichever decided the game. Opening one shows every turn.
 - Each player has four statistics: games played, wins, average score per turn (one decimal), and best turn.
 - Only finished games count. A shared win counts as a win for each winner.†
 - Practice games count for games played, average and best turn, but never as a win.†
@@ -143,6 +144,7 @@ interface Game {
   finishedAt: string | null;
   playerIds: string[];    // playing order
   roundCount: number;
+  winBy: 'average' | 'best'; // missing in older data: 'average'
   turns: Turn[];
 }
 

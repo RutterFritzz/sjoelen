@@ -11,7 +11,7 @@ A named person whose sjoelen scores are kept. A player has no login or password.
 _Avoid_: User, account, profile
 
 **Game**:
-A contest between one or more **Players** over an agreed number of **Rounds**. The highest total score wins, and equal highest totals share the win.
+A contest between one or more **Players** over an agreed number of **Rounds**. Either the highest average per **Round** or the best single **Round** wins, as the players choose; equal players share the win.
 _Avoid_: Match, session
 
 **Round**:

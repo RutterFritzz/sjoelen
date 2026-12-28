@@ -7,6 +7,7 @@ import {
   type Game,
   type GateCounts,
   type Player,
+  type SortBy,
   type Turn,
 } from '../domain/types';
 
@@ -67,6 +68,13 @@ function parseTurn(value: unknown, playerIds: string[], roundCount: number): Tur
   return { playerId, round: asRound(fields.round, roundCount), counts };
 }
 
+/** Games saved before the sorting decided the winner have no value; they were won on average. */
+function parseWinBy(value: unknown): SortBy {
+  if (value === undefined) return 'average';
+  check(value === 'average' || value === 'best');
+  return value;
+}
+
 function parseGame(value: unknown, knownPlayers: Set<string>, finished: boolean): Game {
   const fields = asObject(value);
   const playerIds = asArray(fields.playerIds).map(asText);
@@ -82,6 +90,7 @@ function parseGame(value: unknown, knownPlayers: Set<string>, finished: boolean)
     finishedAt: finished ? asDate(fields.finishedAt) : null,
     playerIds,
     roundCount,
+    winBy: parseWinBy(fields.winBy),
     turns,
   };
   check(!finished || nextTurn(game) === null);

@@ -1,15 +1,12 @@
 import { averageAndBest, scoreTurn } from './scoring';
-import type { Game, Turn } from './types';
-
-export type SortBy = 'average' | 'best';
+import type { Game, SortBy, Turn } from './types';
 
 export interface Standing {
   playerId: string;
-  total: number;
   /** Null until the first turn is in. */
   average: number | null;
   best: number | null;
-  /** Starts at 1; equal totals share a rank. */
+  /** Starts at 1; players who are equal in the chosen sorting share a rank. */
   rank: number;
 }
 
@@ -35,34 +32,24 @@ export function turnScores(game: Game, playerId: string): number[] {
     .map((turn) => scoreTurn(turn.counts));
 }
 
-/** In playing order. Ranks follow the total. */
-function standings(game: Game): Standing[] {
-  const totals = game.playerIds.map((playerId) => {
-    const scores = turnScores(game, playerId);
-    return { playerId, total: scores.reduce((sum, score) => sum + score, 0), ...averageAndBest(scores) };
-  });
-  return totals.map((entry) => ({
-    ...entry,
-    rank: 1 + totals.filter((other) => other.total > entry.total).length,
-  }));
-}
-
-export function rankPlayers(game: Game): Standing[] {
-  return standings(game).sort((a, b) => a.rank - b.rank);
-}
-
 /** Highest first. Equal best rounds are ordered by average; players without a turn come last. */
 export function sortStandings(game: Game, sortBy: SortBy): Standing[] {
-  const value = (entry: Standing, key: SortBy) => entry[key] ?? -1;
-  return standings(game).sort(
-    (a, b) => value(b, sortBy) - value(a, sortBy) || value(b, 'average') - value(a, 'average'),
-  );
+  const players = game.playerIds.map((playerId) => ({
+    playerId,
+    ...averageAndBest(turnScores(game, playerId)),
+  }));
+  type Entry = (typeof players)[number];
+  const compare = (a: Entry, b: Entry) =>
+    (b[sortBy] ?? -1) - (a[sortBy] ?? -1) || (b.average ?? -1) - (a.average ?? -1);
+  return players
+    .map((entry) => ({ ...entry, rank: 1 + players.filter((other) => compare(other, entry) < 0).length }))
+    .sort(compare);
 }
 
-/** Everyone with the highest total. A practice game (one player) has no winner. */
-export function winnerIds(game: Game): string[] {
+/** Everyone at the top of the chosen sorting. A practice game (one player) has no winner. */
+export function winnerIds(game: Game, sortBy: SortBy = game.winBy): string[] {
   if (game.playerIds.length < 2) return [];
-  return rankPlayers(game)
+  return sortStandings(game, sortBy)
     .filter((entry) => entry.rank === 1)
     .map((entry) => entry.playerId);
 }

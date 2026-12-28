@@ -5,22 +5,24 @@ import { PlayAgain } from '../components/PlayAgain';
 import { Scoreboard } from '../components/Scoreboard';
 import { Screen } from '../components/Screen';
 import ui from '../components/ui.module.css';
-import type { SortBy } from '../domain/game';
+import type { SortBy } from '../domain/types';
 import { formatDate, resultTitle } from '../format';
 import { useAppState } from '../state/AppState';
 
 export function HistoryDetail() {
   const { data, apply } = useAppState();
   const { gameId } = useParams();
-  const [sortBy, setSortBy] = useState<SortBy>('average');
+  // Only changes what is shown; the stored winner stays the same.
+  const [viewSort, setViewSort] = useState<SortBy | null>(null);
   const [deleting, setDeleting] = useState(false);
   const game = data.games.find((candidate) => candidate.id === gameId);
   if (!game) return <Navigate to="/history" replace />;
 
+  const sortBy = viewSort ?? game.winBy;
   return (
-    <Screen title={resultTitle(data, game)} back={{ to: '/history', label: 'Geschiedenis' }}>
+    <Screen title={resultTitle(data, game, sortBy)} back={{ to: '/history', label: 'Geschiedenis' }}>
       <p>{formatDate(game.finishedAt!)}</p>
-      <Scoreboard data={data} game={game} sortBy={sortBy} onSort={setSortBy} complete />
+      <Scoreboard data={data} game={game} sortBy={sortBy} onSort={setViewSort} complete />
       {!data.currentGame && <PlayAgain game={game} />}
       <button type="button" className={ui.dangerQuiet} onClick={() => setDeleting(true)}>
         Spel verwijderen

@@ -15,6 +15,8 @@ export interface Turn {
   counts: GateCounts;
 }
 
+export type SortBy = 'average' | 'best';
+
 export interface Game {
   id: string;
   startedAt: string;
@@ -22,6 +24,8 @@ export interface Game {
   /** In playing order. */
   playerIds: string[];
   roundCount: number;
+  /** The chosen sorting, which decides who wins. Fixed once the game is finished. */
+  winBy: SortBy;
   turns: Turn[];
 }
 

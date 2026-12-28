@@ -1,5 +1,5 @@
 import { Link } from 'react-router';
-import { findTurn, sortStandings, winnerIds } from '../domain/game';
+import { canDropRound, droppedTurn, findTurn, sortStandings, winnerIds } from '../domain/game';
 import { playerName } from '../domain/players';
 import { GATE_VALUES, scoreTurn } from '../domain/scoring';
 import type { AppData, Game, SortBy, Turn } from '../domain/types';
@@ -17,9 +17,20 @@ interface Props {
   /** Turns become links to correct them. */
   editable?: boolean;
   activePlayerId?: string;
+  /** Lets players drop their worst round, or count it again. */
+  onToggleDrop?: (playerId: string) => void;
 }
 
-export function Scoreboard({ data, game, sortBy, onSort, complete, editable, activePlayerId }: Props) {
+export function Scoreboard({
+  data,
+  game,
+  sortBy,
+  onSort,
+  complete,
+  editable,
+  activePlayerId,
+  onToggleDrop,
+}: Props) {
   const winners = complete ? winnerIds(game, sortBy) : [];
   const severalPlayers = game.playerIds.length > 1;
   const showRank = complete && severalPlayers;
@@ -38,6 +49,7 @@ export function Scoreboard({ data, game, sortBy, onSort, complete, editable, act
       <ol className={styles.list}>
         {sortStandings(game, sortBy).map(({ playerId, average, best, rank }) => {
           const name = playerName(data, playerId);
+          const dropped = droppedTurn(game, playerId);
           const turns = Array.from({ length: game.roundCount }, (_, index) =>
             findTurn(game, playerId, index + 1),
           ).filter((turn) => turn !== undefined);
@@ -61,6 +73,7 @@ export function Scoreboard({ data, game, sortBy, onSort, complete, editable, act
                     <span className={styles.label}>Beste ronde </span>
                     <strong>{best ?? '–'}</strong>
                   </span>
+                  {dropped && <span className={styles.droppedNote}>Slechtste ronde telt niet mee</span>}
                 </summary>
                 {turns.length === 0 ? (
                   <p className={styles.empty}>Nog geen rondes gespeeld.</p>
@@ -68,10 +81,22 @@ export function Scoreboard({ data, game, sortBy, onSort, complete, editable, act
                   <ul className={styles.turns}>
                     {turns.map((turn) => (
                       <li key={turn.round}>
-                        <TurnScore turn={turn} name={name} editable={editable} />
+                        <TurnScore
+                          turn={turn}
+                          name={name}
+                          editable={editable}
+                          dropped={turn === dropped}
+                        />
                       </li>
                     ))}
                   </ul>
+                )}
+                {onToggleDrop && canDropRound(game) && (
+                  <div className={styles.drop}>
+                    <button type="button" className={ui.secondary} onClick={() => onToggleDrop(playerId)}>
+                      {dropped ? 'Slechtste ronde weer meetellen' : 'Slechtste ronde schrappen'}
+                    </button>
+                  </div>
                 )}
               </details>
             </li>
@@ -82,15 +107,23 @@ export function Scoreboard({ data, game, sortBy, onSort, complete, editable, act
   );
 }
 
-function TurnScore({ turn, name, editable }: { turn: Turn; name: string; editable?: boolean }) {
+interface TurnScoreProps {
+  turn: Turn;
+  name: string;
+  editable?: boolean;
+  dropped: boolean;
+}
+
+function TurnScore({ turn, name, editable, dropped }: TurnScoreProps) {
   const score = scoreTurn(turn.counts);
   const content = (
     <>
       <span className={styles.label}>Ronde {turn.round}</span>
-      <strong>{score}</strong>
+      {dropped ? <s>{score}</s> : <strong>{score}</strong>}
       <span className={styles.label} aria-hidden="true">
         {turn.counts.join(' · ')}
       </span>
+      {dropped && <span className={styles.label}>Telt niet</span>}
     </>
   );
   if (editable) {
@@ -98,7 +131,7 @@ function TurnScore({ turn, name, editable }: { turn: Turn; name: string; editabl
       <Link
         className={styles.turnLink}
         to={`/game/turn/${turn.round}/${turn.playerId}`}
-        aria-label={`Verbeter ronde ${turn.round} van ${name}: ${score} punten`}
+        aria-label={`Verbeter ronde ${turn.round} van ${name}: ${score} punten${dropped ? ', telt niet mee' : ''}`}
       >
         {content}
       </Link>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { nextTurn, sortStandings, winnerIds } from './game';
+import { countingScores, droppedTurn, nextTurn, sortStandings, winnerIds } from './game';
 import { isValidCounts, scoreTurn } from './scoring';
 import { playerStats } from './stats';
 import type { Game, GateCounts } from './types';
@@ -14,6 +14,7 @@ function game(turns: Record<string, GateCounts[]>, id = 'g'): Game {
     playerIds,
     roundCount: turns[playerIds[0]!]!.length,
     winBy: 'average',
+    dropWorstFor: [],
     turns: playerIds.flatMap((playerId) =>
       turns[playerId]!.map((counts, index) => ({ playerId, round: index + 1, counts })),
     ),
@@ -86,6 +87,22 @@ describe('games', () => {
   it('gives equal best rounds to the higher average', () => {
     const equal = game({ a: [[1, 1, 1, 1], [0, 0, 0, 0]], b: [[1, 1, 1, 1], [0, 0, 0, 1]] });
     expect(winnerIds(equal, 'best')).toEqual(['b']);
+  });
+
+  it('leaves a dropped worst round out of the average, the winner and the statistics', () => {
+    const plain = game({ a: [[2, 2, 2, 2], [0, 0, 0, 1]], b: [[1, 1, 1, 5], [1, 1, 1, 6]] });
+    expect(winnerIds(plain)).toEqual(['b']); // 24.5 against 20.5
+    const dropped: Game = { ...plain, dropWorstFor: ['a'] };
+    expect(droppedTurn(dropped, 'a')!.round).toBe(2);
+    expect(droppedTurn(dropped, 'b')).toBeNull();
+    expect(sortStandings(dropped, 'average')[0]).toMatchObject({ playerId: 'a', average: 40, best: 40 });
+    expect(winnerIds(dropped)).toEqual(['a']);
+    expect(playerStats([dropped], 'a')).toEqual({ gamesPlayed: 1, wins: 1, averageTurn: 40, bestTurn: 40 });
+  });
+
+  it('drops only one of several equal rounds', () => {
+    const equal = { ...game({ a: [[1, 1, 1, 1], [1, 1, 1, 1], [1, 1, 1, 1]] }), dropWorstFor: ['a'] };
+    expect(countingScores(equal, 'a')).toEqual([20, 20]);
   });
 
   it('has no winner in a practice game', () => {

@@ -1,4 +1,4 @@
-import { nextTurn } from '../domain/game';
+import { canDropRound, nextTurn } from '../domain/game';
 import { checkName, cleanName } from '../domain/players';
 import { isValidCounts } from '../domain/scoring';
 import { MAX_ROUNDS, type AppData, type GateCounts, type SortBy } from '../domain/types';
@@ -10,6 +10,7 @@ export type Action =
   | { type: 'startGame'; id: string; now: string; playerIds: string[]; roundCount: number }
   | { type: 'saveTurn'; playerId: string; round: number; counts: GateCounts }
   | { type: 'setWinBy'; winBy: SortBy }
+  | { type: 'toggleDropWorst'; playerId: string }
   | { type: 'addRound' }
   | { type: 'finishGame'; now: string }
   | { type: 'abandonGame' }
@@ -51,6 +52,7 @@ export function reducer(data: AppData, action: Action): AppData {
           playerIds,
           roundCount,
           winBy: 'average',
+          dropWorstFor: [],
           turns: [],
         },
       };
@@ -66,10 +68,19 @@ export function reducer(data: AppData, action: Action): AppData {
     case 'setWinBy':
       if (!data.currentGame) return data;
       return { ...data, currentGame: { ...data.currentGame, winBy: action.winBy } };
+    case 'toggleDropWorst': {
+      const game = data.currentGame;
+      const { playerId } = action;
+      if (!game || !canDropRound(game) || !game.playerIds.includes(playerId)) return data;
+      const dropWorstFor = game.dropWorstFor.includes(playerId)
+        ? game.dropWorstFor.filter((id) => id !== playerId)
+        : [...game.dropWorstFor, playerId];
+      return { ...data, currentGame: { ...game, dropWorstFor } };
+    }
     case 'addRound': {
       const game = data.currentGame;
       if (!game || nextTurn(game) || game.roundCount >= MAX_ROUNDS) return data;
-      return { ...data, currentGame: { ...game, roundCount: game.roundCount + 1 } };
+      return { ...data, currentGame: { ...game, roundCount: game.roundCount + 1, dropWorstFor: [] } };
     }
     case 'finishGame': {
       const game = data.currentGame;

@@ -114,6 +114,29 @@ it('changes the winner with the sorting and keeps the confirmed one', async () =
   expect(screen.getByText('Beste ronde: Anna 40, Bert 24')).toBeInTheDocument();
 });
 
+it('lets a player drop the worst round before confirming', async () => {
+  open();
+  await startGame(['Anna', 'Bert'], 2);
+  await enterTurn([2, 2, 2, 2]); // Anna 40, then 1
+  await enterTurn([1, 1, 1, 5]); // Bert 24 twice
+  await enterTurn([0, 0, 0, 1]);
+  await enterTurn([1, 1, 1, 5]);
+  const anna = () => within(screen.getByText(/Anna$/).closest('details')!);
+  expect(anna().queryByText('Winnaar')).toBeNull();
+
+  await user.click(screen.getByText(/Anna$/));
+  await user.click(anna().getByRole('button', { name: 'Slechtste ronde schrappen' }));
+  expect(anna().getByText('Winnaar')).toBeInTheDocument();
+  expect(anna().getByText('40,0')).toBeInTheDocument();
+  expect(anna().getByRole('link', { name: /ronde 2 van Anna: 1 punten, telt niet mee/ })).toBeInTheDocument();
+  expect(anna().getByRole('button', { name: 'Slechtste ronde weer meetellen' })).toBeInTheDocument();
+
+  await user.click(button('Klopt, spel afronden'));
+  expect(title()).toBe('Anna wint!');
+  expect(screen.getByText('Slechtste ronde telt niet mee')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: /Slechtste ronde/ })).toBeNull();
+});
+
 it('plays an extra round after the last one', async () => {
   open();
   await startGame(['Anna', 'Bert']);

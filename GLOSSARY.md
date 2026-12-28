@@ -28,6 +28,10 @@ _Avoid_: Throw, attempt
 
 ### Scoring
 
+**Dropped Round**:
+A **Player**'s lowest **Turn** in a **Game**, which they chose to leave out of their average. Each player can have one per game.
+_Avoid_: Deleted round, joker
+
 **Gate** (Dutch: poort):
 One of the four openings a disc can score in, worth 2, 3, 4 and 1 points from left to right.
 _Avoid_: Slot, box, compartment

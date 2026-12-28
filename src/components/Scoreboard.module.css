@@ -122,3 +122,14 @@ details[open] > .summary::after {
 .turnLink {
   box-shadow: inset 0 0 0 2px var(--line-strong);
 }
+
+.droppedNote {
+  grid-column: 1 / -1;
+  color: var(--muted);
+  font-size: 0.9375rem;
+}
+
+.drop {
+  display: grid;
+  padding: 0 14px 14px;
+}

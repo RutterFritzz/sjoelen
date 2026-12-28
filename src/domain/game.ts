@@ -24,19 +24,32 @@ export function nextTurn(game: Game): { playerId: string; round: number } | null
   return null;
 }
 
-/** The scores of one player's turns in this game, in round order. */
-export function turnScores(game: Game, playerId: string): number[] {
+/** The player's lowest turn, if they chose to drop it. */
+export function droppedTurn(game: Game, playerId: string): Turn | null {
+  if (!game.dropWorstFor.includes(playerId)) return null;
   return game.turns
     .filter((turn) => turn.playerId === playerId)
-    .sort((a, b) => a.round - b.round)
+    .reduce((worst, turn) => (scoreTurn(turn.counts) < scoreTurn(worst.counts) ? turn : worst));
+}
+
+/** The scores of the player's turns, without a dropped one. */
+export function countingScores(game: Game, playerId: string): number[] {
+  const dropped = droppedTurn(game, playerId);
+  return game.turns
+    .filter((turn) => turn.playerId === playerId && turn !== dropped)
     .map((turn) => scoreTurn(turn.counts));
+}
+
+/** Only once every turn is in, and only when another round is left to count. */
+export function canDropRound(game: Game): boolean {
+  return game.roundCount > 1 && nextTurn(game) === null;
 }
 
 /** Highest first. Equal best rounds are ordered by average; players without a turn come last. */
 export function sortStandings(game: Game, sortBy: SortBy): Standing[] {
   const players = game.playerIds.map((playerId) => ({
     playerId,
-    ...averageAndBest(turnScores(game, playerId)),
+    ...averageAndBest(countingScores(game, playerId)),
   }));
   type Entry = (typeof players)[number];
   const compare = (a: Entry, b: Entry) =>

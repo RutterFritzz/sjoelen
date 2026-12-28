@@ -69,6 +69,8 @@ Rules:
 - Abandoning asks for confirmation and deletes the game. It does not count in history or statistics.
 - Any saved turn can be corrected until the game is finished. After that, the only option is to delete the whole game, with confirmation.
 - The player at the top of the score list wins, so the sorting decides whether the highest average or the best round wins. Players who are fully equal share the win.
+- In the check step of a game with two or more rounds, each player can drop their own worst round, and undo it until the game is confirmed. The app picks the lowest score.
+- A dropped round stays visible but doesn't count for the average, the winner or the player's statistics. Adding an extra round makes all rounds count again.
 - The sorting chosen when the game is confirmed is stored with it, and sets the winner in history and statistics.
 - A game with one player is allowed as practice. It has no winner.†
 
@@ -102,7 +104,7 @@ Used during a game, in the result and in history.
 | **Home** | Continue the unfinished game, or start a new one; links to the other screens |
 | **New game** | Players, playing order, number of rounds |
 | **Score entry** | Whose turn it is, four counts with − and + buttons and direct typing, live score, score list, sort button, correct an earlier turn, abandon |
-| **Result** | Ranking and winner, correct a turn, extra round, confirm, play again with the same players |
+| **Result** | Ranking and winner, correct a turn, drop the worst round, extra round, confirm, play again with the same players |
 | **History** | Finished games, details, delete |
 | **Players** | Add, rename, remove, statistics |
 | **Settings** | Export, import, app version, how to install |
@@ -145,6 +147,7 @@ interface Game {
   playerIds: string[];    // playing order
   roundCount: number;
   winBy: 'average' | 'best'; // missing in older data: 'average'
+  dropWorstFor: string[]; // player ids; missing in older data: none
   turns: Turn[];
 }
 

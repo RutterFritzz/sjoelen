@@ -1,4 +1,4 @@
-import { nextTurn } from '../domain/game';
+import { canDropRound, nextTurn } from '../domain/game';
 import { cleanName, nameKey } from '../domain/players';
 import { isValidCounts } from '../domain/scoring';
 import {
@@ -91,9 +91,13 @@ function parseGame(value: unknown, knownPlayers: Set<string>, finished: boolean)
     playerIds,
     roundCount,
     winBy: parseWinBy(fields.winBy),
+    dropWorstFor: fields.dropWorstFor === undefined ? [] : asArray(fields.dropWorstFor).map(asText),
     turns,
   };
   check(!finished || nextTurn(game) === null);
+  checkUnique(game.dropWorstFor);
+  check(game.dropWorstFor.every((id) => playerIds.includes(id)));
+  check(game.dropWorstFor.length === 0 || canDropRound(game));
   return game;
 }
 

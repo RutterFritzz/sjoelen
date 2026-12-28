@@ -26,6 +26,8 @@ export interface Game {
   roundCount: number;
   /** The chosen sorting, which decides who wins. Fixed once the game is finished. */
   winBy: SortBy;
+  /** Players whose worst round does not count. */
+  dropWorstFor: string[];
   turns: Turn[];
 }
 

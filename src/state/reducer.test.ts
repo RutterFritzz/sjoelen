@@ -78,6 +78,21 @@ describe('games', () => {
     expect(run(game, { type: 'addRound' })).toBe(game);
   });
 
+  it('drops a worst round only at the end, with more than one round, and can undo it', () => {
+    const drop: Action = { type: 'toggleDropWorst', playerId: 'a' };
+    const turn = (round: number): Action => ({ type: 'saveTurn', playerId: 'a', round, counts: [round, 0, 0, 0] });
+    const start = (roundCount: number): Action => ({ type: 'startGame', id: 'g', now, playerIds: ['a'], roundCount });
+    const oneRound = run(two, start(1), turn(1));
+    expect(run(oneRound, drop)).toBe(oneRound);
+    const halfway = run(two, start(2), turn(1));
+    expect(run(halfway, drop)).toBe(halfway);
+    const done = run(halfway, turn(2));
+    expect(run(done, { ...drop, playerId: 'b' })).toBe(done);
+    expect(run(done, drop).currentGame!.dropWorstFor).toEqual(['a']);
+    expect(run(done, drop, drop)).toEqual(done);
+    expect(run(done, drop, { type: 'addRound' }).currentGame!.dropWorstFor).toEqual([]);
+  });
+
   it('abandons a game without keeping it', () => {
     expect(run(playing, { type: 'abandonGame' })).toEqual(two);
   });

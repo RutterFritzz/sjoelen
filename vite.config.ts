@@ -4,7 +4,7 @@ import { VitePWA } from 'vite-plugin-pwa';
 import { defineConfig } from 'vitest/config';
 
 // Must match the GitHub repository name; the PWA start_url and scope follow from it.
-const base = '/sjoelen-site/';
+const base = '/sjoelen/';
 const { version } = JSON.parse(readFileSync('./package.json', 'utf8')) as { version: string };
 
 export default defineConfig({

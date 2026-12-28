@@ -184,8 +184,8 @@ Keep scoring, ranking and statistics as plain functions without React or localSt
 
 ### Hosting
 
-- GitHub Pages, at `https://<account>.github.io/sjoelen-site/`. On a free account the repository must be public.
-- Set Vite's `base` to `/sjoelen-site/`, and the manifest's `start_url` and `scope` to match. Change all three if the repository gets another name.
+- GitHub Pages, at `https://<account>.github.io/sjoelen/`. On a free account the repository must be public.
+- Set Vite's `base` to `/sjoelen/`, and the manifest's `start_url` and `scope` to match. Change all three if the repository gets another name.
 - A GitHub Actions workflow runs the tests and the build, and publishes only if both pass.
 - Never commit backup files, because they contain players' names. Add `sjoelen-backup-*.json` to `.gitignore`.
 

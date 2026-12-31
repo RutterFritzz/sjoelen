@@ -28,7 +28,11 @@ export function UnreadableData({ raw, reason }: Props) {
         <button
           type="button"
           className={ui.primary}
-          onClick={() => void shareOrDownload(raw, 'sjoelen-backup-onleesbaar.json')}
+          onClick={() =>
+              void shareOrDownload(
+                new File([raw], 'sjoelen-backup-onleesbaar.json', { type: 'application/json' }),
+              )
+            }
         >
           Gegevens downloaden
         </button>

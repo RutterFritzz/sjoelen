@@ -87,3 +87,18 @@
   font-variant-numeric: tabular-nums;
   line-height: 1.2;
 }
+
+.camera {
+  display: grid;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.forget {
+  min-height: 48px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-weight: 600;
+  text-decoration: underline;
+}

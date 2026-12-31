@@ -1,3 +1,4 @@
+import { CollectedPhotos } from '../components/CollectedPhotos';
 import { ImportBackup } from '../components/ImportBackup';
 import { Screen } from '../components/Screen';
 import ui from '../components/ui.module.css';
@@ -22,6 +23,8 @@ export function Settings() {
           <ImportBackup />
         </div>
       </section>
+
+      <CollectedPhotos />
 
       <section className={ui.card}>
         <h2>Op je beginscherm zetten</h2>

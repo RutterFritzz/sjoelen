@@ -29,6 +29,7 @@ export function ScoreEntry() {
         Ronde {turn.round} van {game.roundCount}. Vul in hoeveel schijven er in elke poort liggen.
       </p>
       <TurnEditor
+        camera
         saveLabel="Beurt opslaan"
         onSave={(counts) => apply({ type: 'saveTurn', ...turn, counts })}
       />

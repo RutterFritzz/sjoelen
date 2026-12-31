@@ -74,6 +74,15 @@ Rules:
 - The sorting chosen when the game is confirmed is stored with it, and sets the winner in history and statistics.
 - A game with one player is allowed as practice. It has no winner.†
 
+### Counting with the camera (beta)
+
+- The score entry screen has a button to count with the camera, always marked "Bèta".
+- The photo is taken from the playing side. The user drags four points to the inner corners of the scoring box, and the app then fills in the four counts. The user checks and corrects them before saving; nothing is saved automatically.
+- Counting happens on the device. Photos are never uploaded.
+- Saving the turn also keeps a smaller copy of the photo, without location data, with the corners, the camera's count and the saved counts. The user can choose not to keep it. No player names are stored with it.
+- Settings shows the number of kept photos, exports them as a zip, and can delete them all. They are not part of the backup.
+- The photos are kept in IndexedDB (`sjoelen:photos`), because localStorage is too small.
+
 ### Score list
 
 Used during a game, in the result and in history.

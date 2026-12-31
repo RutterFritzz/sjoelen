@@ -22,9 +22,9 @@ export function EditTurn() {
         initial={turn.counts}
         saveLabel="Verbetering opslaan"
         onSave={(counts) => {
-          if (apply({ type: 'saveTurn', playerId, round: turn.round, counts })) {
-            void navigate('/game', { replace: true });
-          }
+          const saved = apply({ type: 'saveTurn', playerId, round: turn.round, counts });
+          if (saved) void navigate('/game', { replace: true });
+          return saved;
         }}
       />
     </Screen>

@@ -2,17 +2,23 @@ import { useState } from 'react';
 import { DISCS_PER_TURN, discCount, GATE_VALUES, isValidCounts, scoreTurn } from '../domain/scoring';
 import type { GateCounts } from '../domain/types';
 import { plural } from '../format';
+import { savePhoto } from '../storage/photos';
+import { CameraCount, type CameraResult } from './CameraCount';
 import styles from './TurnEditor.module.css';
 import ui from './ui.module.css';
 
 interface Props {
   initial?: GateCounts;
   saveLabel: string;
-  onSave: (counts: GateCounts) => void;
+  /** Returns false when the turn could not be saved. */
+  onSave: (counts: GateCounts) => boolean;
+  /** Offers to count with the camera. */
+  camera?: boolean;
 }
 
-export function TurnEditor({ initial = [0, 0, 0, 0], saveLabel, onSave }: Props) {
+export function TurnEditor({ initial = [0, 0, 0, 0], saveLabel, onSave, camera = false }: Props) {
   const [counts, setCounts] = useState<GateCounts>(initial);
+  const [counted, setCounted] = useState<CameraResult | null>(null);
   const left = DISCS_PER_TURN - discCount(counts);
   const valid = isValidCounts(counts);
 
@@ -23,9 +29,32 @@ export function TurnEditor({ initial = [0, 0, 0, 0], saveLabel, onSave }: Props)
     <form
       onSubmit={(event) => {
         event.preventDefault();
-        if (valid) onSave(counts);
+        if (!valid || !onSave(counts) || !counted) return;
+        // The turn matters more than the photo, so a full storage goes unnoticed here.
+        savePhoto({ ...counted, counts }).catch(() => undefined);
       }}
     >
+      {camera && (
+        <div className={styles.camera}>
+          <CameraCount
+            onCount={(result) => {
+              setCounted(result);
+              setCounts(result.guess);
+            }}
+          />
+          {counted && (
+            <p role="status" className={ui.note}>
+              <strong>Klopt dit?</strong> De camera telde {counted.guess.join(' – ')}, maar zit er vaak nog naast.
+              Verbeter de aantallen voordat je opslaat. De foto wordt daarna op dit apparaat bewaard om het
+              tellen te verbeteren.{' '}
+              <button type="button" className={styles.forget} onClick={() => setCounted(null)}>
+                Foto niet bewaren
+              </button>
+            </p>
+          )}
+        </div>
+      )}
+
       <div className={styles.board}>
         {GATE_VALUES.map((value, gate) => {
           const name = `poort ${value}`;

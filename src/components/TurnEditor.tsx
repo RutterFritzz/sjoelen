@@ -37,6 +37,7 @@ export function TurnEditor({ initial = [0, 0, 0, 0], saveLabel, onSave, camera =
       {camera && (
         <div className={styles.camera}>
           <CameraCount
+            result={counted}
             onCount={(result) => {
               setCounted(result);
               setCounts(result.guess);

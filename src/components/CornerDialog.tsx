@@ -1,15 +1,18 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { countInBackground } from '../camera/countInBackground';
-import { BOARD, isValidBox, rimProjection, type Corners, type Point } from '../camera/geometry';
+import { isValidBox, type Corners, type Point } from '../camera/geometry';
 import type { Photo } from '../camera/readPhoto';
-import { GATE_VALUES } from '../domain/scoring';
 import type { GateCounts } from '../domain/types';
 import { BetaBadge } from './BetaBadge';
+import { BoxPhoto } from './BoxPhoto';
 import styles from './CameraCount.module.css';
+import { FullScreenDialog } from './FullScreenDialog';
 import ui from './ui.module.css';
 
 interface Props {
   photo: Photo;
+  /** Where the points start. Without it, the app could not find the box. */
+  initial: Corners | null;
   onCount: (counts: GateCounts, corners: Corners) => void;
   onRetake: () => void;
   onCancel: () => void;
@@ -32,28 +35,20 @@ const KEYS: Record<string, readonly [number, number]> = {
 const LOUPE_SIZE = 128;
 const LOUPE_ZOOM = 1.5;
 
-export function CornerDialog({ photo, onCount, onRetake, onCancel }: Props) {
+export function CornerDialog({ photo, initial, onCount, onRetake, onCancel }: Props) {
   const { width, height } = photo.pixels;
-  const dialog = useRef<HTMLDialogElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const counting = useRef<AbortController>(null);
   const grip = useRef<Point>({ x: 0, y: 0 });
   const [corners, setCorners] = useState(
-    () => USUAL_CORNERS.map(([x, y]) => ({ x: x * width, y: y * height })) as Corners,
+    () => initial ?? (USUAL_CORNERS.map(([x, y]) => ({ x: x * width, y: y * height })) as Corners),
   );
   const [active, setActive] = useState<number | null>(null);
   const [status, setStatus] = useState<'ready' | 'counting' | 'failed'>('ready');
   const valid = isValidBox(corners);
   const busy = status === 'counting';
 
-  useEffect(() => {
-    const element = dialog.current!;
-    element.showModal();
-    return () => {
-      counting.current?.abort();
-      element.close();
-    };
-  }, []);
+  useEffect(() => () => counting.current?.abort(), []);
 
   const move = (index: number, x: number, y: number) =>
     setCorners(
@@ -88,7 +83,8 @@ export function CornerDialog({ photo, onCount, onRetake, onCancel }: Props) {
     counting.current = controller;
     setStatus('counting');
     try {
-      onCount(await countInBackground(photo.pixels, corners, controller.signal), corners);
+      const result = await countInBackground(photo.pixels, corners, controller.signal);
+      onCount(result!.counts, corners);
     } catch {
       if (!controller.signal.aborted) setStatus('failed');
     }
@@ -97,38 +93,14 @@ export function CornerDialog({ photo, onCount, onRetake, onCancel }: Props) {
   const loupe = active === null ? null : corners[active]!;
 
   return (
-    <dialog
-      ref={dialog}
-      className={styles.dialog}
-      aria-labelledby="corner-title"
-      onCancel={(event) => {
-        // A cancelled file picker also sends this event.
-        if (event.target !== event.currentTarget) return;
-        event.preventDefault();
-        onCancel();
-      }}
-    >
-      <h2 id="corner-title">
-        Waar ligt de bak? <BetaBadge />
-      </h2>
+    <FullScreenDialog title={<>Waar ligt de bak? <BetaBadge /></>} onCancel={onCancel}>
       <p>
+        {!initial && 'De app kan de bak niet vinden. '}
         Sleep de vier punten naar de <strong>binnenhoeken</strong> van de bak, bovenop de rand. De poorten
         moeten aan jouw kant liggen.
       </p>
 
-      <div
-        ref={stage}
-        className={styles.stage}
-        style={{ aspectRatio: `${width} / ${height}`, '--ratio': width / height } as React.CSSProperties}
-      >
-        <img src={photo.url} alt="Foto van de sjoelbak" draggable={false} />
-        <svg viewBox={`0 0 ${width} ${height}`} aria-hidden="true">
-          {valid ? (
-            <Outline corners={corners} />
-          ) : (
-            <polygon points={corners.map(({ x, y }) => `${x},${y}`).join(' ')} />
-          )}
-        </svg>
+      <BoxPhoto ref={stage} photo={photo} corners={corners}>
         {corners.map((corner, index) => (
           <button
             key={CORNER_NAMES[index]}
@@ -169,7 +141,7 @@ export function CornerDialog({ photo, onCount, onRetake, onCancel }: Props) {
             }}
           />
         )}
-      </div>
+      </BoxPhoto>
 
       <p role="status" className={status === 'failed' || !valid ? ui.error : undefined}>
         {!valid
@@ -191,30 +163,6 @@ export function CornerDialog({ photo, onCount, onRetake, onCancel }: Props) {
           Annuleren
         </button>
       </div>
-    </dialog>
-  );
-}
-
-/** The rim, the dividers and the gate values, drawn where they should be in the photo. */
-function Outline({ corners }: { corners: Corners }) {
-  const project = rimProjection(corners);
-  const sides = [0, ...BOARD.dividers.flat(), 1];
-  return (
-    <>
-      <polygon points={corners.map(({ x, y }) => `${x},${y}`).join(' ')} />
-      {BOARD.dividers.map(([left, right]) => {
-        const middle = (left + right) / 2;
-        const [far, near] = [project(middle, BOARD.length), project(middle, 0)];
-        return <line key={left} x1={far.x} y1={far.y} x2={near.x} y2={near.y} />;
-      })}
-      {GATE_VALUES.map((value, gate) => {
-        const { x, y } = project((sides[2 * gate]! + sides[2 * gate + 1]!) / 2, 0.12);
-        return (
-          <text key={value} x={x} y={y}>
-            {value}
-          </text>
-        );
-      })}
-    </>
+    </FullScreenDialog>
   );
 }

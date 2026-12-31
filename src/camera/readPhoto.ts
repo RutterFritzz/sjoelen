@@ -8,7 +8,7 @@ export interface Photo {
 }
 
 /** Turns the photo upright and makes it the size the counter expects. */
-export async function readPhoto(file: File): Promise<Photo> {
+export async function readPhoto(file: Blob): Promise<Photo> {
   const source = URL.createObjectURL(file);
   try {
     const image = new Image();

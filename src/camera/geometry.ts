@@ -31,7 +31,7 @@ export const BOARD = {
 } as const;
 
 /** Focal length of a normal phone camera, as a part of the photo's diagonal. */
-const FOCAL_LENGTH = 0.5425;
+export const FOCAL_LENGTH = 0.5425;
 
 /** Solves a set of linear equations by elimination. */
 function solve(matrix: number[][], values: number[]): number[] {

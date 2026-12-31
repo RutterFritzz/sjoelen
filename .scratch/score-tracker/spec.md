@@ -77,7 +77,9 @@ Rules:
 ### Counting with the camera (beta)
 
 - The score entry screen has a button to count with the camera, always marked "Bèta".
-- The photo is taken from the playing side. The user drags four points to the inner corners of the scoring box, and the app then fills in the four counts. The user checks and corrects them before saving; nothing is saved automatically.
+- The photo is taken from the playing side, with a camera screen inside the app. Without permission or a camera, the user can choose an existing photo; that is always possible.
+- The app finds the scoring box in the photo by itself, fills in the four counts and shows the photo with the lines it used. The user checks and corrects the counts before saving; nothing is saved automatically.
+- When the app is not sure where the box is, or the user says the lines are wrong, the user drags four points to the inner corners of the box and the app counts again.
 - Counting happens on the device. Photos are never uploaded.
 - Saving the turn also keeps a smaller copy of the photo, without location data, with the corners, the camera's count and the saved counts. The user can choose not to keep it. No player names are stored with it.
 - Settings shows the number of kept photos, exports them as a zip, and can delete them all. They are not part of the backup.

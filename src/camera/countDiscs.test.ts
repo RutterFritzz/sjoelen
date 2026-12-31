@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 import { countDiscs, type Pixels } from './countDiscs';
+import { findBox, SURE_SCORE } from './findBox';
 import { BOARD, findCamera, isValidBox, type Corners, type Point } from './geometry';
 
 const WIDTH = 1200;
@@ -42,6 +43,32 @@ function draw(stacks: { x: number; y: number; size: number }[]): Pixels {
   return { data, width: WIDTH, height: HEIGHT };
 }
 
+/** Draws an empty wooden box with a dark floor, on a middle grey table. */
+function drawBox(): Pixels {
+  const data = new Uint8ClampedArray(WIDTH * HEIGHT * 4);
+  for (let i = 0; i < WIDTH * HEIGHT; i++) data.set([120, 120, 120, 255], i * 4);
+  const { project } = findCamera(corners, WIDTH, HEIGHT);
+  const { length, dividers, barThickness } = BOARD;
+  const plate = (x0: number, x1: number, y0: number, y1: number, z: number, color: number[]) => {
+    for (let x = x0; x <= x1; x += 0.0008) {
+      for (let y = y0; y <= y1; y += 0.0008) {
+        const p = project(x, y, z);
+        data.set(color, (Math.round(p.y) * WIDTH + Math.round(p.x)) * 4);
+      }
+    }
+  };
+  const wood = [215, 180, 140];
+  // Back wall inside the box, then the floor, then everything at the height of the rim.
+  for (let z = -depth; z < 0; z += 0.0008) plate(0, 1, length, length, z, [150, 115, 85]);
+  plate(0, 1, 0, length, -depth, [80, 48, 40]);
+  plate(-0.03, 0, 0, length + 0.03, 0, wood);
+  plate(1, 1.03, 0, length + 0.03, 0, wood);
+  plate(0, 1, length, length + 0.03, 0, wood);
+  plate(-0.03, 1.03, -barThickness, 0, 0, wood);
+  for (const [left, right] of dividers) plate(left, right, 0, length, 0, wood);
+  return { data, width: WIDTH, height: HEIGHT };
+}
+
 it('counts loose discs and stacks behind each gate', () => {
   const photo = draw([
     { x: 0.12, y: 0.2, size: 1 },
@@ -62,4 +89,16 @@ it('recognises corners in the wrong place', () => {
   expect(isValidBox(corners)).toBe(true);
   expect(isValidBox([b, a, c, d])).toBe(false);
   expect(isValidBox([b, a, d, c])).toBe(false);
+});
+
+it('finds the box by itself, and is not sure without one', () => {
+  const box = drawBox();
+  const found = findBox(box);
+  expect(found.score).toBeGreaterThan(SURE_SCORE);
+  found.corners.forEach((corner, i) => {
+    expect(Math.hypot(corner.x - corners[i]!.x, corner.y - corners[i]!.y)).toBeLessThan(15);
+  });
+
+  const nothing = { ...box, data: new Uint8ClampedArray(box.data.length).fill(120) };
+  expect(findBox(nothing).score).toBeLessThan(SURE_SCORE);
 });

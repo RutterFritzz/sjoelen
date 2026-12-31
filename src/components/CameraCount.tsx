@@ -1,39 +1,85 @@
 import { useEffect, useRef, useState } from 'react';
-import { readPhoto, type Photo } from '../camera/readPhoto';
+import { countInBackground } from '../camera/countInBackground';
 import type { Corners } from '../camera/geometry';
+import { readPhoto, type Photo } from '../camera/readPhoto';
 import type { GateCounts } from '../domain/types';
 import type { CountedPhoto } from '../storage/photos';
 import { BetaBadge } from './BetaBadge';
+import { BoxPhoto } from './BoxPhoto';
 import styles from './CameraCount.module.css';
+import { CameraDialog } from './CameraDialog';
 import { CornerDialog } from './CornerDialog';
+import { FullScreenDialog } from './FullScreenDialog';
 import ui from './ui.module.css';
 
 export type CameraResult = Omit<CountedPhoto, 'id' | 'takenAt' | 'counts'>;
 
+interface Props {
+  /** The last count, or null when there is none or its photo should not be kept. */
+  result: CameraResult | null;
+  onCount: (result: CameraResult) => void;
+}
+
 /** Takes a photo of the board and reports how many discs it seems to show. */
-export function CameraCount({ onCount }: { onCount: (result: CameraResult) => void }) {
+export function CameraCount({ result, onCount }: Props) {
   const fileInput = useRef<HTMLInputElement>(null);
+  const counting = useRef<AbortController>(null);
+  const urls = useRef<string[]>([]);
+  /** The photo in the dialogs. */
   const [photo, setPhoto] = useState<Photo | null>(null);
-  const [status, setStatus] = useState<'ready' | 'reading' | 'failed'>('ready');
+  /** The photo behind the last count. Stays when a newer one is cancelled. */
+  const [countedPhoto, setCountedPhoto] = useState<Photo | null>(null);
+  const [step, setStep] = useState<'closed' | 'camera' | 'counting' | 'corners'>('closed');
+  const [unreadable, setUnreadable] = useState(false);
 
-  useEffect(() => () => {
-    if (photo) URL.revokeObjectURL(photo.url);
-  }, [photo]);
+  useEffect(
+    () => () => {
+      counting.current?.abort();
+      urls.current.forEach((url) => URL.revokeObjectURL(url));
+    },
+    [],
+  );
 
-  const read = async (file: File) => {
-    setStatus('reading');
+  const finish = (done: Photo, guess: GateCounts, corners: Corners) => {
+    const { blob, pixels } = done;
+    setCountedPhoto(done);
+    setStep('closed');
+    onCount({ photo: blob, width: pixels.width, height: pixels.height, corners, guess });
+  };
+
+  const read = async (file: Blob) => {
+    counting.current?.abort();
+    const controller = new AbortController();
+    const { signal } = controller;
+    counting.current = controller;
+    setUnreadable(false);
+    setPhoto(null);
+    setStep('counting');
+    let opened: Photo;
     try {
-      setPhoto(await readPhoto(file));
-      setStatus('ready');
+      opened = await readPhoto(file);
     } catch {
-      setStatus('failed');
+      if (signal.aborted) return;
+      setUnreadable(true);
+      setStep('closed');
+      return;
+    }
+    if (signal.aborted) return URL.revokeObjectURL(opened.url);
+    urls.current.push(opened.url);
+    setPhoto(opened);
+    try {
+      const found = await countInBackground(opened.pixels, null, signal);
+      if (found) finish(opened, found.counts, found.corners);
+      else setStep('corners');
+    } catch {
+      if (!signal.aborted) setStep('corners');
     }
   };
 
-  const finish = (guess: GateCounts, corners: Corners) => {
-    const { blob, pixels } = photo!;
-    setPhoto(null);
-    onCount({ photo: blob, width: pixels.width, height: pixels.height, corners, guess });
+  const chooseFile = () => fileInput.current!.click();
+  const close = () => {
+    counting.current?.abort();
+    setStep('closed');
   };
 
   return (
@@ -42,7 +88,6 @@ export function CameraCount({ onCount }: { onCount: (result: CameraResult) => vo
         ref={fileInput}
         type="file"
         accept="image/*"
-        capture="environment"
         hidden
         data-testid="board-photo"
         onChange={(event) => {
@@ -51,26 +96,52 @@ export function CameraCount({ onCount }: { onCount: (result: CameraResult) => vo
           if (file) void read(file);
         }}
       />
-      <button
-        type="button"
-        className={`${ui.secondary} ${styles.open}`}
-        disabled={status === 'reading'}
-        onClick={() => fileInput.current!.click()}
-      >
-        {status === 'reading' ? 'Foto openen…' : 'Tel met camera'} <BetaBadge />
+      <button type="button" className={`${ui.secondary} ${styles.open}`} onClick={() => setStep('camera')}>
+        Tel met camera <BetaBadge />
       </button>
-      {status === 'failed' && (
+      {unreadable && (
         <p role="alert" className={ui.error}>
           Deze foto kan niet worden geopend. Probeer een andere.
         </p>
       )}
-      {photo && (
+      {countedPhoto && result && (
+        <div className={styles.result}>
+          <BoxPhoto photo={countedPhoto} corners={result.corners} />
+          <button
+            type="button"
+            className={ui.secondary}
+            onClick={() => {
+              setPhoto(countedPhoto);
+              setStep('corners');
+            }}
+          >
+            Lijnen kloppen niet
+          </button>
+        </div>
+      )}
+
+      {step === 'camera' && (
+        <CameraDialog onPhoto={(blob) => void read(blob)} onChooseFile={chooseFile} onCancel={close} />
+      )}
+      {step === 'counting' && (
+        <FullScreenDialog title={<>Schijven tellen <BetaBadge /></>} onCancel={close}>
+          <p role="status">De app zoekt de bak en telt de schijven. Dit duurt een paar seconden…</p>
+          {photo && <BoxPhoto photo={photo} />}
+          <div className={ui.actions}>
+            <button type="button" className={ui.secondary} onClick={close}>
+              Annuleren
+            </button>
+          </div>
+        </FullScreenDialog>
+      )}
+      {photo && step === 'corners' && (
         <CornerDialog
           key={photo.url}
           photo={photo}
-          onCount={finish}
-          onRetake={() => fileInput.current!.click()}
-          onCancel={() => setPhoto(null)}
+          initial={photo === countedPhoto && result ? result.corners : null}
+          onCount={(guess, corners) => finish(photo, guess, corners)}
+          onRetake={() => setStep('camera')}
+          onCancel={close}
         />
       )}
     </>

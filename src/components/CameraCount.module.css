@@ -44,6 +44,25 @@
   -webkit-touch-callout: none;
 }
 
+/* The checked photo between the button and the counts */
+.result {
+  display: grid;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.result .stage {
+  width: min(100%, 300px);
+}
+
+.camera {
+  width: 100%;
+  max-height: calc(100dvh - 300px);
+  border-radius: 12px;
+  background: var(--ink);
+  object-fit: contain;
+}
+
 .stage img,
 .stage svg {
   position: absolute;

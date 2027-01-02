@@ -91,9 +91,20 @@ export function isValidBox(corners: Corners): boolean {
   });
 }
 
+/** Maps a point of the board to the photo with a 3 x 4 matrix. */
+export function projectWith(m: number[], x: number, y: number, z: number): Point {
+  const w = m[8]! * x + m[9]! * y + m[10]! * z + m[11]!;
+  return {
+    x: (m[0]! * x + m[1]! * y + m[2]! * z + m[3]!) / w,
+    y: (m[4]! * x + m[5]! * y + m[6]! * z + m[7]!) / w,
+  };
+}
+
 export interface Camera {
   /** Where the camera hung, in board units. */
   position: Vector;
+  /** The 3 x 4 matrix behind `project`, row by row, for code that runs millions of times. */
+  matrix: number[];
   project: (x: number, y: number, z: number) => Point;
 }
 
@@ -121,13 +132,15 @@ export function findCamera(corners: Corners, width: number, height: number): Cam
   const along = (v: Vector) =>
     -(v[0] * offset[0] + v[1] * offset[1] + v[2] * offset[2]) / lengthSquared;
 
+  const columns = [right, away, up, offset];
+  const matrix = [
+    ...columns.map((v) => focal * v[0] + centerX * v[2]),
+    ...columns.map((v) => focal * v[1] + centerY * v[2]),
+    ...columns.map((v) => v[2]),
+  ];
   return {
     position: [along(right), along(away), along(up)],
-    project: (x, y, z) => {
-      const u = right[0] * x + away[0] * y + up[0] * z + offset[0];
-      const v = right[1] * x + away[1] * y + up[1] * z + offset[1];
-      const w = right[2] * x + away[2] * y + up[2] * z + offset[2];
-      return { x: centerX + (focal * u) / w, y: centerY + (focal * v) / w };
-    },
+    matrix,
+    project: (x, y, z) => projectWith(matrix, x, y, z),
   };
 }

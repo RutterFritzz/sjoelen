@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import { countDiscs, type Pixels } from './countDiscs';
 import { findBox, SURE_SCORE } from './findBox';
+import { createFollower } from './follow';
 import { BOARD, findCamera, isValidBox, type Corners, type Point } from './geometry';
 
 const WIDTH = 1200;
@@ -101,4 +102,29 @@ it('finds the box by itself, and is not sure without one', () => {
 
   const nothing = { ...box, data: new Uint8ClampedArray(box.data.length).fill(120) };
   expect(findBox(nothing).score).toBeLessThan(SURE_SCORE);
+});
+
+it('follows the box while the camera moves, and lets go when it is gone', () => {
+  const box = drawBox();
+  const moved = (dx: number, dy: number): Pixels => {
+    const data = new Uint8ClampedArray(box.data.length).fill(120);
+    for (let y = dy; y < HEIGHT; y++) {
+      const from = 4 * (y - dy) * WIDTH;
+      data.set(box.data.subarray(from, from + 4 * (WIDTH - dx)), 4 * (y * WIDTH + dx));
+    }
+    return { ...box, data };
+  };
+  const nothing = { ...box, data: new Uint8ClampedArray(box.data.length).fill(120) };
+  const follow = createFollower();
+  expect(follow(nothing, false)).toBeNull();
+  expect(follow(box, false)).not.toBeNull();
+  for (const step of [15, 30]) {
+    follow(moved(step, step), false)!.forEach((corner, i) => {
+      const [x, y] = [corners[i]!.x + step, corners[i]!.y + step];
+      expect(Math.hypot(corner.x - x, corner.y - y)).toBeLessThan(15);
+    });
+  }
+  expect(follow(nothing, false)).toBeNull();
+  // Finds it again where it was.
+  expect(follow(moved(30, 30), false)).not.toBeNull();
 });

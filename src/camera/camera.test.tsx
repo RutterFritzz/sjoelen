@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -8,6 +8,7 @@ import { STORAGE_KEY } from '../storage/storage';
 import { savePhoto } from '../storage/photos';
 import { countInBackground } from './countInBackground';
 import type { Corners } from './geometry';
+import { startLive } from './live';
 
 // jsdom has no canvas, workers or IndexedDB.
 vi.mock('./readPhoto', () => ({
@@ -15,7 +16,9 @@ vi.mock('./readPhoto', () => ({
     if (file.name === 'kapot.jpg') throw new Error('broken');
     return { blob: file, url: 'blob:photo', pixels: { data: new Uint8ClampedArray(), width: 1200, height: 1600 } };
   },
+  photoFromPixels: async (pixels: unknown) => ({ blob: new Blob(['live']), url: 'blob:live', pixels }),
 }));
+vi.mock('./live', () => ({ startLive: vi.fn() }));
 vi.mock('./countInBackground', () => ({ countInBackground: vi.fn() }));
 vi.mock('../storage/photos', () => ({ savePhoto: vi.fn(async () => undefined) }));
 
@@ -145,6 +148,41 @@ describe('the camera inside the app', () => {
     await user.click(button('Foto maken'));
     expect(await screen.findByText(/De camera telde 4 – 5 – 6 – 7/)).toBeInTheDocument();
     expect(stop).toHaveBeenCalledTimes(1);
+  });
+
+  it('takes over the live counts, and keeps the image they came from', async () => {
+    const live = {
+      stop: vi.fn(),
+      take: () => ({ counts: [5, 3, 0, 4] as const, corners, pixels: { width: 1200, height: 1600 } }),
+    };
+    vi.mocked(startLive).mockReturnValueOnce(live as never);
+    setCamera(async () => stream);
+    await user.click(button(/Tel met camera/));
+    await waitFor(() => expect(startLive).toHaveBeenCalled());
+    expect(button('Aantallen overnemen')).toBeDisabled();
+    const [, onChange] = vi.mocked(startLive).mock.lastCall!;
+    act(() =>
+      onChange({ width: 1200, height: 1600, corners, vote: { counts: [5, 3, 0, 4], steady: [true, true, true, false] } }),
+    );
+    expect(screen.getAllByText('steeds gelijk')).toHaveLength(3);
+    expect(screen.getAllByText('wisselt nog')).toHaveLength(1);
+    await user.click(button('Aantallen overnemen'));
+    expect(await screen.findByText(/De camera telde 5 – 3 – 0 – 4/)).toBeInTheDocument();
+    expect(gate(1)).toHaveValue('4');
+    expect(live.stop).toHaveBeenCalled();
+    expect(stop).toHaveBeenCalledTimes(1);
+    expect(countInBackground).not.toHaveBeenCalled();
+    await user.click(button('Beurt opslaan'));
+    expect(savePhoto).toHaveBeenCalledWith(expect.objectContaining({ corners, guess: [5, 3, 0, 4] }));
+  });
+
+  it('still takes photos when live counting fails', async () => {
+    setCamera(async () => stream);
+    await user.click(button(/Tel met camera/));
+    await waitFor(() => expect(startLive).toHaveBeenCalled());
+    act(() => vi.mocked(startLive).mock.lastCall![2]());
+    expect(screen.getByText(/Live tellen lukt niet/)).toBeInTheDocument();
+    expect(button('Foto maken')).toBeEnabled();
   });
 
   it('turns the camera off when it only starts after closing', async () => {

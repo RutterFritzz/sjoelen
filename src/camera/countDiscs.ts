@@ -24,6 +24,8 @@ const WALLS = [...BOARD.dividers.flat(), 0, 1];
 const MAX_LEVEL = 7;
 /** How far a disc at each level can stick out of its compartment, as tall stacks lean. */
 const SLACK = [0, 0.008, 0.025, 0.04, 0.055, 0.07, 0.08, 0.08];
+/** Every place that is tried for a disc is a multiple of this away from the others. */
+const FINEST_STEP = 0.0015;
 const MIN_QUALITY = 0.6;
 const MIN_QUALITY_WITHOUT_BOTTOM = 0.67;
 
@@ -51,7 +53,7 @@ interface Stack extends Candidate {
 }
 
 const average = (values: number[]) => values.reduce((sum, value) => sum + value, 0) / values.length;
-const clamp = (value: number) => Math.max(-1, Math.min(1, value));
+const clamp = (value: number) => (value < -1 ? -1 : value > 1 ? 1 : value);
 
 /** Averages each pixel with its neighbours in a 5 by 5 square. */
 function blur(source: Float32Array, width: number, height: number): Float32Array {
@@ -73,25 +75,34 @@ function blur(source: Float32Array, width: number, height: number): Float32Array
   return result;
 }
 
+const LOG = Float64Array.from({ length: 256 }, (_, value) => Math.log(value + 8));
+/** The same for a brightness in hundredths. */
+const FINE_LOG = Float64Array.from({ length: 25501 }, (_, value) => Math.log(value / 100 + 8));
+
 /** Logarithms, so the same difference means the same contrast in light and shadow. */
 function readPhoto({ data, width, height }: Pixels) {
   const brightness = new Float32Array(width * height);
   const redness = new Float32Array(width * height);
   for (let i = 0; i < brightness.length; i++) {
-    const [r, g, b] = [data[4 * i]!, data[4 * i + 1]!, data[4 * i + 2]!];
-    brightness[i] = Math.log(8 + 0.3 * r + 0.59 * g + 0.11 * b);
-    redness[i] = Math.log((r + 8) / (b + 8));
+    const r = data[4 * i]!;
+    const b = data[4 * i + 2]!;
+    brightness[i] = FINE_LOG[30 * r + 59 * data[4 * i + 1]! + 11 * b]!;
+    redness[i] = LOG[r]! - LOG[b]!;
   }
-  const reader = (values: Float32Array) => {
-    const smooth = blur(values, width, height);
-    return (x: number, y: number) => {
-      const [column, row] = [Math.round(x), Math.round(y)];
-      return column < 0 || row < 0 || column >= width || row >= height
-        ? NaN
-        : smooth[row * width + column]!;
-    };
+  /** The nearest pixel, or -1 outside the photo. */
+  const indexOf = (x: number, y: number) => {
+    const column = Math.round(x);
+    const row = Math.round(y);
+    return column < 0 || row < 0 || column >= width || row >= height ? -1 : row * width + column;
   };
-  return { brightnessAt: reader(brightness), rednessAt: reader(redness) };
+  const reader = (values: Float32Array) => (x: number, y: number) => values[indexOf(x, y)] ?? NaN;
+  const smooth = { brightness: blur(brightness, width, height), redness: blur(redness, width, height) };
+  return {
+    ...smooth,
+    indexOf,
+    brightnessAt: reader(smooth.brightness),
+    rednessAt: reader(smooth.redness),
+  };
 }
 
 type Photo = ReturnType<typeof readPhoto>;
@@ -102,49 +113,81 @@ function hiddenBy([cameraX, cameraY, cameraZ]: Camera['position']) {
     const t = (wall - from) / (camera - from);
     return t > 0.001 && t < 1 && z + t * (cameraZ - z) < 0.004;
   };
+  // A plain loop, because this runs millions of times.
+  const behindWall = (x: number, z: number) => {
+    for (let i = 0; i < WALLS.length; i++) if (blocks(WALLS[i]!, x, cameraX, z)) return true;
+    return false;
+  };
   return (x: number, y: number, z: number) =>
     z < 0.004 &&
-    (WALLS.some((wall) => blocks(wall, x, cameraX, z)) ||
+    (behindWall(x, z) ||
       blocks(0, y, cameraY, z) ||
       blocks(-BOARD.barThickness, y, cameraY, z));
 }
 
 function findTops(photo: Photo, camera: Camera, isHidden: ReturnType<typeof hiddenBy>): Candidate[] {
   const { project, position } = camera;
-  const { brightnessAt, rednessAt } = photo;
+  const { brightness, redness, indexOf, brightnessAt, rednessAt } = photo;
+  const m = camera.matrix;
 
-  /** Strength of the edge around a disc, from -1 to 1. */
-  const edgeAround = (x: number, y: number, z: number, samples: number, nearHalf: boolean) => {
-    const facing = Math.atan2(position[1] - y, position[0] - x);
-    const center = project(x, y, z);
+  const circle = (samples: number, nearHalf: boolean) =>
+    Array.from({ length: samples }, (_, i) => {
+      const angle = nearHalf
+        ? (-0.45 + (0.9 * i) / (samples - 1)) * Math.PI
+        : (2 * Math.PI * i) / samples;
+      return { cos: Math.cos(angle), sin: Math.sin(angle) };
+    });
+  const circles = new Map([10, 30].map((samples) => [samples, circle(samples, false)]));
+  const halves = new Map([10, 30].map((samples) => [samples, circle(samples >> 1, true)]));
+
+  /**
+   * Strength of the edge around a disc, from -1 to 1. The points go around from the side that faces
+   * the camera. This runs millions of times, so it creates no objects.
+   */
+  const edgeAround = (x: number, y: number, z: number, points: { cos: number; sin: number }[]) => {
+    const toX = position[0] - x;
+    const toY = position[1] - y;
+    const length = Math.sqrt(toX * toX + toY * toY);
+    const facingX = (RADIUS * toX) / length;
+    const facingY = (RADIUS * toY) / length;
+    // The same height for every point leaves two directions to follow.
+    const [m0, m1, m4, m5, m8, m9] = [m[0]!, m[1]!, m[4]!, m[5]!, m[8]!, m[9]!];
+    const [baseU, baseV, baseW] = [m[2]! * z + m[3]!, m[6]! * z + m[7]!, m[10]! * z + m[11]!];
+    const centerW = m8 * x + m9 * y + baseW;
+    const centerU = (m0 * x + m1 * y + baseU) / centerW;
+    const centerV = (m4 * x + m5 * y + baseV) / centerW;
     let sum = 0;
     let visible = 0;
-    for (let i = 0; i < samples; i++) {
-      const angle =
-        facing +
-        (nearHalf ? (-0.45 + (0.9 * i) / (samples - 1)) * Math.PI : (2 * Math.PI * i) / samples);
-      const [px, py] = [x + RADIUS * Math.cos(angle), y + RADIUS * Math.sin(angle)];
+    for (let i = 0; i < points.length; i++) {
+      const { cos, sin } = points[i]!;
+      const px = x + facingX * cos - facingY * sin;
+      const py = y + facingY * cos + facingX * sin;
       if (isHidden(px, py, z)) continue;
-      const { x: u, y: v } = project(px, py, z);
-      const distance = Math.hypot(u - center.x, v - center.y) / 4;
-      const [du, dv] = [(u - center.x) / distance, (v - center.y) / distance];
-      const darker = (brightnessAt(u - du, v - dv) - brightnessAt(u + du, v + dv)) / 0.35;
-      const redder = (rednessAt(u + du, v + dv) - rednessAt(u - du, v - dv)) / 0.3;
-      if (Number.isNaN(darker)) continue;
+      const w = m8 * px + m9 * py + baseW;
+      const u = (m0 * px + m1 * py + baseU) / w;
+      const v = (m4 * px + m5 * py + baseV) / w;
+      let du = u - centerU;
+      let dv = v - centerV;
+      const distance = Math.sqrt(du * du + dv * dv) / 4;
+      du /= distance;
+      dv /= distance;
+      const inside = indexOf(u - du, v - dv);
+      const outside = indexOf(u + du, v + dv);
+      if (inside < 0 || outside < 0) continue;
+      const darker = (brightness[inside]! - brightness[outside]!) / 0.35;
+      const redder = (redness[outside]! - redness[inside]!) / 0.3;
       // In front is the disc's own side: darker or redder. Behind it can be anything.
       sum +=
-        Math.cos(angle - facing) > -0.1
-          ? clamp(darker + redder)
-          : 0.9 * Math.min(1, Math.abs(darker) + Math.abs(redder));
+        cos > -0.1 ? clamp(darker + redder) : 0.9 * Math.min(1, Math.abs(darker) + Math.abs(redder));
       visible++;
     }
-    return visible < samples * 0.3 ? -1 : sum / visible;
+    return visible < points.length * 0.3 ? -1 : sum / visible;
   };
   // Tall stacks stick out above the back wall, where the table can be as light as the disc.
   const topEdge = (x: number, y: number, level: number, samples: number) => {
     const z = level * HEIGHT - DEPTH;
-    const whole = edgeAround(x, y, z, samples, false);
-    return level < 3 ? whole : Math.max(whole, 0.95 * edgeAround(x, y, z, samples >> 1, true));
+    const whole = edgeAround(x, y, z, circles.get(samples)!);
+    return level < 3 ? whole : Math.max(whole, 0.95 * edgeAround(x, y, z, halves.get(samples)!));
   };
 
   const candidates: Candidate[] = [];
@@ -158,19 +201,31 @@ function findTops(photo: Photo, camera: Camera, isHidden: ReturnType<typeof hidd
       const fits = (x: number, y: number) =>
         x >= minX && x <= maxX && y >= RADIUS - 0.012 && y <= maxY;
 
+      // Many starting points climb to the same place, so remember what was measured where.
+      const measured = new Map<number, number>();
+      const edgeAt = (px: number, py: number) => {
+        const key = Math.round((px - minX) / FINEST_STEP) * 4096 + Math.round(py / FINEST_STEP + 8);
+        let value = measured.get(key);
+        if (value === undefined) {
+          value = topEdge(px, py, level, 30);
+          measured.set(key, value);
+        }
+        return value;
+      };
+
       for (let startY = RADIUS - 0.01; startY <= maxY; startY += 0.015) {
         for (let startX = minX; startX <= maxX; startX += 0.015) {
           if (topEdge(startX, startY, level, 10) < 0.35) continue;
           let [x, y] = [startX, startY];
-          let edge = topEdge(x, y, level, 30);
+          let edge = edgeAt(x, y);
           if (edge < 0.35) continue;
           // Move to the place with the strongest edge.
-          for (const step of [0.006, 0.003, 0.0015]) {
+          for (const step of [4 * FINEST_STEP, 2 * FINEST_STEP, FINEST_STEP]) {
             for (let moved = true; moved; ) {
               moved = false;
               for (const [dx, dy] of [[step, 0], [-step, 0], [0, step], [0, -step]] as const) {
                 if (!fits(x + dx, y + dy)) continue;
-                const next = topEdge(x + dx, y + dy, level, 30);
+                const next = edgeAt(x + dx, y + dy);
                 if (next > edge + 1e-6) {
                   edge = next;
                   x += dx;
@@ -210,7 +265,7 @@ function findTops(photo: Photo, camera: Camera, isHidden: ReturnType<typeof hidd
             v: center.y,
             radius: Math.hypot(side.x - center.x, side.y - center.y),
             quality: edge - 2 * Math.max(0, spread - 0.04) - 0.01 * level,
-            edge: edgeAround(x, y, z, 30, false),
+            edge: edgeAround(x, y, z, circles.get(30)!),
             brightness: average(lights),
           });
         }

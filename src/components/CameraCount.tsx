@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { countInBackground } from '../camera/countInBackground';
 import type { Corners } from '../camera/geometry';
-import { readPhoto, type Photo } from '../camera/readPhoto';
+import type { LiveCount } from '../camera/live';
+import { photoFromPixels, readPhoto, type Photo } from '../camera/readPhoto';
 import type { GateCounts } from '../domain/types';
 import type { CountedPhoto } from '../storage/photos';
 import { BetaBadge } from './BetaBadge';
@@ -47,11 +48,35 @@ export function CameraCount({ result, onCount }: Props) {
     onCount({ photo: blob, width: pixels.width, height: pixels.height, corners, guess });
   };
 
-  const read = async (file: Blob) => {
+  /** Stops the work on an earlier photo. */
+  const begin = () => {
     counting.current?.abort();
-    const controller = new AbortController();
-    const { signal } = controller;
-    counting.current = controller;
+    counting.current = new AbortController();
+    return counting.current.signal;
+  };
+
+  const takeLive = async ({ counts, pixels, corners }: LiveCount) => {
+    const signal = begin();
+    setUnreadable(false);
+    setPhoto(null);
+    // Closes the camera first: browsers save a photo very slowly while the live view keeps them busy.
+    setStep('counting');
+    let taken: Photo;
+    try {
+      taken = await photoFromPixels(pixels);
+    } catch {
+      if (signal.aborted) return;
+      setUnreadable(true);
+      setStep('closed');
+      return;
+    }
+    if (signal.aborted) return URL.revokeObjectURL(taken.url);
+    urls.current.push(taken.url);
+    finish(taken, counts, corners);
+  };
+
+  const read = async (file: Blob) => {
+    const signal = begin();
     setUnreadable(false);
     setPhoto(null);
     setStep('counting');
@@ -121,7 +146,12 @@ export function CameraCount({ result, onCount }: Props) {
       )}
 
       {step === 'camera' && (
-        <CameraDialog onPhoto={(blob) => void read(blob)} onChooseFile={chooseFile} onCancel={close} />
+        <CameraDialog
+          onPhoto={(blob) => void read(blob)}
+          onLive={(count) => void takeLive(count)}
+          onChooseFile={chooseFile}
+          onCancel={close}
+        />
       )}
       {step === 'counting' && (
         <FullScreenDialog title={<>Schijven tellen <BetaBadge /></>} onCancel={close}>

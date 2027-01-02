@@ -79,6 +79,8 @@ Rules:
 - The score entry screen has a button to count with the camera, always marked "Bèta".
 - The photo is taken from the playing side, with a camera screen inside the app. Without permission or a camera, the user can choose an existing photo; that is always possible.
 - The app finds the scoring box in the photo by itself, fills in the four counts and shows the photo with the lines it used. The user checks and corrects the counts before saving; nothing is saved automatically.
+- The camera screen also counts live. Lines follow the box, and each gate shows the most common of the last five counts, marked "steeds gelijk" when at least four agree and "wisselt nog" otherwise. A steady count can still be wrong. The user takes the counts over with a button and checks them as usual; the image they came from is treated like a photo.
+- If live counting does not work on a device, taking a photo still does.
 - When the app is not sure where the box is, or the user says the lines are wrong, the user drags four points to the inner corners of the box and the app counts again.
 - Counting happens on the device. Photos are never uploaded.
 - Saving the turn also keeps a smaller copy of the photo, without location data, with the corners, the camera's count and the saved counts. The user can choose not to keep it. No player names are stored with it.

@@ -1,11 +1,11 @@
 import type { Pixels } from './countDiscs';
-import { BOARD, FOCAL_LENGTH, type Corners, type Point } from './geometry';
+import { BOARD, FOCAL_LENGTH, projectWith, type Corners } from './geometry';
 
 /**
  * Where the camera hangs: turned around the box, looking down, distance to its middle, tilt of the
  * phone, and the place of the middle of the box in the photo (from -0.5 to 0.5 of its size).
  */
-type Pose = [turn: number, down: number, distance: number, tilt: number, u: number, v: number];
+export type Pose = [turn: number, down: number, distance: number, tilt: number, u: number, v: number];
 type Vector = readonly [number, number, number];
 type Score = (pose: Pose) => number;
 interface Candidate {
@@ -20,6 +20,8 @@ export interface FoundBox {
   corners: Corners;
   /** How well the box fits the photo, from 0 to 1. */
   score: number;
+  /** To follow the box in the next image. */
+  pose: Pose;
 }
 
 /**
@@ -58,14 +60,6 @@ function cameraMatrix([turn, down, distance, tilt, u, v]: Pose, width: number, h
     });
   }
   return matrix;
-}
-
-function project(m: number[], x: number, y: number, z: number): Point {
-  const w = m[8]! * x + m[9]! * y + m[10]! * z + m[11]!;
-  return {
-    x: (m[0]! * x + m[1]! * y + m[2]! * z + m[3]!) / w,
-    y: (m[4]! * x + m[5]! * y + m[6]! * z + m[7]!) / w,
-  };
 }
 
 /** A smaller, blurred copy with the logarithm of brightness and redness. */
@@ -254,21 +248,65 @@ function pickDifferent(sorted: Candidate[], count: number, apart: Pose): Candida
   return picked;
 }
 
-/** Finds the scoring box in a photo taken from the playing side, without any help. */
-export function findBox(pixels: Pixels): FoundBox {
+/** Everything needed to judge poses in one photo. */
+function lookAt(pixels: Pixels) {
   const { width, height } = pixels;
   const size = Math.max(width, height);
   const [coarse, medium, fine] = [200, 400, 800].map((length) =>
     shrink(pixels, Math.max(1, Math.round(size / length))),
   ) as [Small, Small, Small];
-  const random = createRandom();
+  const matrixOf = (pose: Pose) => cameraMatrix(pose, width, height);
   const both =
     (image: Small, reach: number): Score =>
     (pose) => {
-      const matrix = cameraMatrix(pose, width, height);
+      const matrix = matrixOf(pose);
       return roughScore(image, matrix) + edgeScore(image, matrix, reach);
     };
-  const edges: Score = (pose) => edgeScore(fine, cameraMatrix(pose, width, height), 0.008);
+  return {
+    rough: (pose: Pose) => roughScore(coarse, matrixOf(pose)),
+    coarse: (reach: number) => both(coarse, reach),
+    medium: both(medium, 0.014),
+    fine: (pose: Pose) => edgeScore(fine, matrixOf(pose), 0.008),
+    result: ({ pose, value }: Candidate): FoundBox => {
+      const matrix = matrixOf(pose);
+      return {
+        corners: [
+          projectWith(matrix, 0, LENGTH, 0),
+          projectWith(matrix, 1, LENGTH, 0),
+          projectWith(matrix, 1, 0, 0),
+          projectWith(matrix, 0, 0, 0),
+        ],
+        score: value,
+        pose,
+      };
+    },
+  };
+}
+
+/**
+ * Finds the box again in the next image of a moving camera. Much faster than `findBox`, but only
+ * works close to the last pose. `careful` also looks further away, which takes twice as long: for
+ * when some time has passed, or when the corners must be precise.
+ */
+export function followBox(pixels: Pixels, last: Pose, careful = false): FoundBox {
+  const look = lookAt(pixels);
+  const random = createRandom();
+  const refine = (from: Pose) => {
+    const { pose } = improve(from, [0.04, 0.04, 0.05, 0.025, 0.018, 0.018], { rounds: 7, tries: 50, keep: 12 }, look.medium, random);
+    return improve(pose, [0.02, 0.02, 0.025, 0.012, 0.005, 0.005], { rounds: 10, tries: 60, keep: 14 }, look.fine, random);
+  };
+  const found = [refine(last)];
+  if (careful) {
+    const { pose } = improve(last, [0.1, 0.08, 0.12, 0.05, 0.05, 0.05], { rounds: 10, tries: 80, keep: 16 }, look.coarse(0.025), random);
+    found.push(refine(pose));
+  }
+  return look.result(found.sort(byValue)[0]!);
+}
+
+/** Finds the scoring box in a photo taken from the playing side, without any help. */
+export function findBox(pixels: Pixels): FoundBox {
+  const look = lookAt(pixels);
+  const random = createRandom();
 
   const starts: Candidate[] = [];
   for (const distance of [1.2, 1.4, 1.63, 1.9, 2.2]) {
@@ -277,7 +315,7 @@ export function findBox(pixels: Pixels): FoundBox {
         for (let u = -0.24; u <= 0.241; u += 0.04) {
           for (let v = -0.24; v <= 0.241; v += 0.04) {
             const pose: Pose = [turn, down, distance, 0, u, v];
-            starts.push({ pose, value: roughScore(coarse, cameraMatrix(pose, width, height)) });
+            starts.push({ pose, value: look.rough(pose) });
           }
         }
       }
@@ -286,31 +324,22 @@ export function findBox(pixels: Pixels): FoundBox {
   const promising = starts
     .sort(byValue)
     .slice(0, 3000)
-    .map(({ pose }) => ({ pose, value: both(coarse, 0.03)(pose) }))
+    .map(({ pose }) => ({ pose, value: look.coarse(0.03)(pose) }))
     .sort(byValue);
   const [best] = pickDifferent(promising, 16, [0.3, 0.25, 0.35, 1, 0.05, 0.05])
     .map(({ pose }) =>
-      improve(pose, [0.12, 0.1, 0.15, 0.05, 0.025, 0.025], { rounds: 10, tries: 60, keep: 14 }, both(coarse, 0.025), random),
+      improve(pose, [0.12, 0.1, 0.15, 0.05, 0.025, 0.025], { rounds: 10, tries: 60, keep: 14 }, look.coarse(0.025), random),
     )
     .sort(byValue)
     .slice(0, 6)
     .map(({ pose }) =>
-      improve(pose, [0.06, 0.06, 0.08, 0.03, 0.012, 0.012], { rounds: 14, tries: 80, keep: 18 }, both(medium, 0.014), random),
+      improve(pose, [0.06, 0.06, 0.08, 0.03, 0.012, 0.012], { rounds: 14, tries: 80, keep: 18 }, look.medium, random),
     )
     .sort(byValue)
     .slice(0, 4)
     .map(({ pose }) =>
-      improve(pose, [0.04, 0.04, 0.05, 0.025, 0.008, 0.008], { rounds: 24, tries: 120, keep: 26 }, edges, random),
+      improve(pose, [0.04, 0.04, 0.05, 0.025, 0.008, 0.008], { rounds: 24, tries: 120, keep: 26 }, look.fine, random),
     )
     .sort(byValue);
-  const matrix = cameraMatrix(best!.pose, width, height);
-  return {
-    corners: [
-      project(matrix, 0, LENGTH, 0),
-      project(matrix, 1, LENGTH, 0),
-      project(matrix, 1, 0, 0),
-      project(matrix, 0, 0, 0),
-    ],
-    score: best!.value,
-  };
+  return look.result(best!);
 }

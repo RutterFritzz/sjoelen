@@ -36,7 +36,7 @@ export function BoxPhoto({ photo, corners, children, ref }: Props) {
 }
 
 /** The rim, the dividers and the gate values, drawn where they should be in the photo. */
-function Outline({ corners }: { corners: Corners }) {
+export function Outline({ corners }: { corners: Corners }) {
   const project = rimProjection(corners);
   const sides = [0, ...BOARD.dividers.flat(), 1];
   return (

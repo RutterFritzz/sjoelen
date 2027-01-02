@@ -55,15 +55,53 @@
   width: min(100%, 300px);
 }
 
-.camera {
-  width: 100%;
-  max-height: calc(100dvh - 300px);
-  border-radius: 12px;
+/* The camera screen has more below the picture. */
+.live {
+  --ratio: 0.75;
+  aspect-ratio: 3 / 4;
+  width: min(100%, max(220px, (100dvh - 440px) * var(--ratio)));
   background: var(--ink);
-  object-fit: contain;
+}
+
+.live[hidden] {
+  display: none;
+}
+
+.votes {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  margin: 0;
+  text-align: center;
+}
+
+.votes div {
+  min-height: 92px;
+  padding: 6px 2px;
+  border: 2px dashed var(--line-strong);
+  border-radius: 10px;
+  background: #fff;
+}
+
+.votes div[data-steady='true'] {
+  border: 2px solid var(--ink);
+}
+
+.votes dt,
+.votes dd {
+  margin: 0;
+  font-size: 0.8125rem;
+  line-height: 1.2;
+}
+
+.votes dt + dd {
+  font-size: 1.625rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
 }
 
 .stage img,
+.stage video,
 .stage svg {
   position: absolute;
   inset: 0;
